@@ -92,6 +92,18 @@ def is_strong(font):
     return False
 
 
+def is_strikethrough(font):
+    strike = getattr(font, 'strike', None)
+    if strike is not None:
+        return bool(strike)
+
+    strike_attr = None
+    if hasattr(font, '_element'):
+        strike_attr = font._element.get('strike')
+
+    return strike_attr not in (None, 'noStrike')
+
+
 def get_text_runs(para) -> List[TextRun]:
     runs = []
     for run in para.runs:
@@ -107,6 +119,8 @@ def get_text_runs(para) -> List[TextRun]:
             result.style.is_accent = True
         if is_strong(run.font):
             result.style.is_strong = True
+        if is_strikethrough(run.font):
+            result.style.is_strikethrough = True
         if run.font.color.type == MSO_COLOR_TYPE.RGB:
             result.style.color_rgb = run.font.color.rgb
         runs.append(result)

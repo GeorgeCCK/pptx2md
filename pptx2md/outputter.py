@@ -98,22 +98,33 @@ class Formatter:
 
     def get_formatted_runs(self, runs: List[TextRun]):
         res = ''
-        for run in runs:
+        for idx, run in enumerate(runs):
             text = run.text
             if text == '':
+                continue
+            if self.config.rm_strikethrough and run.style.is_strikethrough:
                 continue
 
             if not self.config.disable_escaping:
                 text = self.get_escaped(text)
 
+            needs_inline_padding = False
             if run.style.hyperlink:
                 text = self.get_hyperlink(text, run.style.hyperlink)
             if run.style.is_accent:
                 text = self.get_accent(text)
+                needs_inline_padding = True
             elif run.style.is_strong:
                 text = self.get_strong(text)
+                needs_inline_padding = True
+            if run.style.is_strikethrough and not self.config.ignore_strikethrough:
+                text = self.get_strikethrough(text)
+                needs_inline_padding = True
             if run.style.color_rgb and not self.config.disable_color:
                 text = self.get_colored(text, run.style.color_rgb)
+
+            if needs_inline_padding:
+                text = self.pad_inline_markup(text, self.get_prev_char(res), self.get_next_char(runs, idx))
 
             res += text
         return res.strip()
@@ -139,8 +150,32 @@ class Formatter:
     def get_hyperlink(self, text, url):
         pass
 
+    def get_strikethrough(self, text):
+        pass
+
     def get_escaped(self, text):
         pass
+
+    def pad_inline_markup(self, text, prev_char, next_char):
+        if self.needs_padding(prev_char):
+            text = ' ' + text
+        if self.needs_padding(next_char):
+            text = text + ' '
+        return text
+
+    def needs_padding(self, char):
+        return bool(char and re.match(r'\w', char))
+
+    def get_prev_char(self, text):
+        if not text:
+            return None
+        return text[-1]
+
+    def get_next_char(self, runs: List[TextRun], current_idx: int):
+        for run in runs[current_idx + 1:]:
+            if run.text:
+                return run.text[0]
+        return None
 
     def write(self, text):
         self.ofile.write(text)
@@ -181,16 +216,19 @@ class MarkdownFormatter(Formatter):
         self.ofile.write('\n'.join([gen_table_row(row) for row in table[1:]]) + '\n\n')
 
     def get_accent(self, text):
-        return ' _' + text + '_ '
+        return '_' + text + '_'
 
     def get_strong(self, text):
-        return ' __' + text + '__ '
+        return '__' + text + '__'
 
     def get_colored(self, text, rgb):
-        return ' <span style="color:%s">%s</span> ' % (rgb_to_hex(rgb), text)
+        return '<span style="color:%s">%s</span>' % (rgb_to_hex(rgb), text)
 
     def get_hyperlink(self, text, url):
         return '[' + text + '](' + url + ')'
+
+    def get_strikethrough(self, text):
+        return '~~' + text + '~~'
 
     def esc_repl(self, match):
         return '\\' + match.group(0)
@@ -223,16 +261,19 @@ class WikiFormatter(Formatter):
             self.ofile.write(f'<img src="{path}" width={max_width}px />\n\n')
 
     def get_accent(self, text):
-        return ' __' + text + '__ '
+        return '__' + text + '__'
 
     def get_strong(self, text):
-        return ' \'\'' + text + '\'\' '
+        return '\'\'' + text + '\'\''
 
     def get_colored(self, text, rgb):
-        return ' @@color:%s; %s @@ ' % (rgb_to_hex(rgb), text)
+        return '@@color:%s; %s @@' % (rgb_to_hex(rgb), text)
 
     def get_hyperlink(self, text, url):
         return '[[' + text + '|' + url + ']]'
+
+    def get_strikethrough(self, text):
+        return '<s>' + text + '</s>'
 
     def esc_repl(self, match):
         return "''''" + match.group(0)
@@ -270,16 +311,19 @@ class MadokoFormatter(Formatter):
             self.ofile.write('~\n\n')
 
     def get_accent(self, text):
-        return ' _' + text + '_ '
+        return '_' + text + '_'
 
     def get_strong(self, text):
-        return ' __' + text + '__ '
+        return '__' + text + '__'
 
     def get_colored(self, text, rgb):
-        return ' <span style="color:%s">%s</span> ' % (rgb_to_hex(rgb), text)
+        return '<span style="color:%s">%s</span>' % (rgb_to_hex(rgb), text)
 
     def get_hyperlink(self, text, url):
         return '[' + text + '](' + url + ')'
+
+    def get_strikethrough(self, text):
+        return '~~' + text + '~~'
 
     def esc_repl(self, match):
         return '\\' + match.group(0)
@@ -403,16 +447,19 @@ format:
         self.ofile.write('\n'.join([gen_table_row(row) for row in table[1:]]) + '\n\n')
 
     def get_accent(self, text):
-        return ' _' + text + '_ '
+        return '_' + text + '_'
 
     def get_strong(self, text):
-        return ' __' + text + '__ '
+        return '__' + text + '__'
 
     def get_colored(self, text, rgb):
-        return ' <span style="color:%s">%s</span> ' % (rgb_to_hex(rgb), text)
+        return '<span style="color:%s">%s</span>' % (rgb_to_hex(rgb), text)
 
     def get_hyperlink(self, text, url):
         return '[' + text + '](' + url + ')'
+
+    def get_strikethrough(self, text):
+        return '~~' + text + '~~'
 
     def esc_repl(self, match):
         return '\\' + match.group(0)

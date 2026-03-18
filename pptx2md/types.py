@@ -51,6 +51,12 @@ class ConversionConfig(BaseModel):
     disable_escaping: bool = False
     """Do not attempt to escape special characters"""
 
+    ignore_strikethrough: bool = False
+    """Output strikethrough text as normal text without strikethrough formatting"""
+
+    rm_strikethrough: bool = False
+    """Remove strikethrough text entirely from the output"""
+
     disable_notes: bool = False
     """Do not add presenter notes"""
 
@@ -93,6 +99,7 @@ class ElementType(str, Enum):
 class TextStyle(BaseModel):
     is_accent: bool = False
     is_strong: bool = False
+    is_strikethrough: bool = False
     color_rgb: Optional[tuple[int, int, int]] = None
     hyperlink: Optional[str] = None
 

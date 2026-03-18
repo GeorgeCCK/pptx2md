@@ -190,6 +190,9 @@ The `ConversionConfig` class accepts the same parameters as the command line arg
 * Text formatting is preserved through markdown syntax:
   * Bold text from PPT is converted to `**bold**`
   * Italic text is converted to `_italic_`
+  * Strikethrough text is converted to `~~strikethrough~~`
+  * Use `--ignore-strikethrough` to output strikethrough text as normal text
+  * Use `--rm-strikethrough` to remove strikethrough text entirely
   * Hyperlinks are preserved as `[text](url)`
 * Color handling:
   * Theme colors marked as "Accent 1-6" are preserved
