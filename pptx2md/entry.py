@@ -43,7 +43,9 @@ def convert(config: ConversionConfig):
 
     prs = load_pptx(config.pptx_path,
                     max_input_size_bytes=config.max_input_size_bytes,
-                    repair_output_dir=repair_output_dir)
+                    repair_output_dir=repair_output_dir,
+                    max_archive_members=config.max_archive_members,
+                    max_archive_uncompressed_bytes=config.max_archive_uncompressed_bytes)
 
     logger.info("conversion started")
 

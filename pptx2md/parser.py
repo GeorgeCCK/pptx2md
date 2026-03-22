@@ -303,7 +303,10 @@ def parse(config: ConversionConfig, prs: Presentation) -> ParsedPresentation:
             result_slide = GeneralSlide(elements=process_shapes(config, shapes, idx + 1))
         else:
             multi_column_slide = get_multi_column_slide_if_present(
-                prs, slide, partial(process_shapes, config=config, slide_id=idx + 1))
+                prs,
+                slide,
+                partial(process_shapes, config=config, slide_id=idx + 1),
+                max_shapes_per_slide=config.max_shapes_per_slide_for_multi_column)
             if multi_column_slide:
                 result_slide = multi_column_slide
             else:

@@ -16,9 +16,16 @@
 # author = ''
 
 
+import warnings
+
+
 def convert_wmf_to_png(input_file, output_png_path):
     """
     Convert WMF data to a PNG file.
+
+    Deprecated: this helper is unsafe for untrusted input because it relies on
+    Wand/ImageMagick delegates. Prefer the main converter with explicit
+    `enable_wmf=True` only in trusted environments.
 
     """
     # from PIL import ImageGrab
@@ -29,6 +36,13 @@ def convert_wmf_to_png(input_file, output_png_path):
 
     # from PIL import Image
     # Image.open(input_file).save(output_png_path)
+
+    warnings.warn(
+        'convert_wmf_to_png() is deprecated and unsafe for untrusted input; '
+        'prefer explicit opt-in WMF conversion in trusted environments.',
+        DeprecationWarning,
+        stacklevel=2,
+    )
 
     from wand.image import Image
 

@@ -18,6 +18,7 @@ import re
 import shutil
 import tempfile
 import uuid
+import zipfile
 from pathlib import Path
 
 from pptx import Presentation
@@ -39,6 +40,17 @@ def validate_file_size(file_path: Path, max_size_bytes: int, label: str):
     size = file_path.stat().st_size
     if size > max_size_bytes:
         raise ValueError(f'{label} exceeds configured size limit ({size} > {max_size_bytes} bytes)')
+
+
+def validate_zip_archive(file_path: Path, max_members: int, max_uncompressed_bytes: int):
+    with zipfile.ZipFile(file_path) as archive:
+        members = archive.infolist()
+        if len(members) > max_members:
+            raise ValueError(f'archive member count exceeds configured limit ({len(members)} > {max_members})')
+        total_uncompressed = sum(info.file_size for info in members)
+        if total_uncompressed > max_uncompressed_bytes:
+            raise ValueError('archive uncompressed size exceeds configured limit '
+                             f'({total_uncompressed} > {max_uncompressed_bytes} bytes)')
 
 
 def fix_null_rels(file_path, output_dir: Path | None = None):
@@ -74,12 +86,18 @@ def fix_null_rels(file_path, output_dir: Path | None = None):
     return tgt
 
 
-def load_pptx(file_path: str, max_input_size_bytes: int, repair_output_dir: Path | None = None) -> Presentation:
+def load_pptx(file_path: str,
+              max_input_size_bytes: int,
+              repair_output_dir: Path | None = None,
+              max_archive_members: int = 10000,
+              max_archive_uncompressed_bytes: int = 500 * 1024 * 1024) -> Presentation:
     if not os.path.exists(file_path):
         logger.error(f'source file {file_path} not exist!')
         logger.error(f'absolute path: {os.path.abspath(file_path)}')
         raise FileNotFoundError(file_path)
-    validate_file_size(Path(file_path), max_input_size_bytes, 'pptx_path')
+    resolved_file_path = Path(file_path)
+    validate_file_size(resolved_file_path, max_input_size_bytes, 'pptx_path')
+    validate_zip_archive(resolved_file_path, max_archive_members, max_archive_uncompressed_bytes)
     try:
         prs = Presentation(file_path)
     except KeyError as err:
@@ -89,6 +107,7 @@ def load_pptx(file_path: str, max_input_size_bytes: int, repair_output_dir: Path
                 res_path = fix_null_rels(file_path, output_dir=repair_output_dir)
                 logger.info(f'purged file saved to {res_path}.')
                 validate_file_size(Path(res_path), max_input_size_bytes, 'purged pptx')
+                validate_zip_archive(Path(res_path), max_archive_members, max_archive_uncompressed_bytes)
                 prs = Presentation(res_path)
             except:
                 logger.error(
@@ -105,8 +124,10 @@ def prepare_titles(title_path: Path) -> dict[str, int]:
     with open(title_path, 'r', encoding='utf8') as f:
         indent = -1
         for line in f.readlines():
+            if not line.strip():
+                continue
             cnt = 0
-            while line[cnt] == ' ':
+            while cnt < len(line) and line[cnt] == ' ':
                 cnt += 1
             if cnt == 0:
                 titles[line.strip()] = 1

@@ -9,7 +9,7 @@ from pptx2md.__main__ import parse_args
 from pptx2md.entry import convert
 from pptx2md.parser import process_picture, reset_runtime_counters
 from pptx2md.types import ConversionConfig
-from pptx2md.utils import ensure_within_root, validate_file_size
+from pptx2md.utils import ensure_within_root, prepare_titles, validate_file_size, validate_zip_archive
 
 
 class SecurityLimitsTest(unittest.TestCase):
@@ -47,6 +47,24 @@ class SecurityLimitsTest(unittest.TestCase):
             pptx_path.write_bytes(b'123456')
             with self.assertRaises(ValueError):
                 validate_file_size(pptx_path, 5, 'pptx_path')
+
+    def test_validate_zip_archive_rejects_too_many_members(self):
+        with tempfile.TemporaryDirectory() as tempdir:
+            archive_path = Path(tempdir) / 'input.pptx'
+            import zipfile
+            with zipfile.ZipFile(archive_path, 'w') as archive:
+                archive.writestr('a.txt', 'a')
+                archive.writestr('b.txt', 'b')
+            with self.assertRaises(ValueError):
+                validate_zip_archive(archive_path, max_members=1, max_uncompressed_bytes=100)
+
+    def test_prepare_titles_ignores_blank_lines(self):
+        with tempfile.TemporaryDirectory() as tempdir:
+            title_path = Path(tempdir) / 'titles.txt'
+            title_path.write_text('Heading 1\n\n  Heading 1.1\n', encoding='utf8')
+            titles = prepare_titles(title_path)
+        self.assertEqual(titles['Heading 1'], 1)
+        self.assertEqual(titles['Heading 1.1'], 2)
 
     def test_process_picture_rejects_too_many_images(self):
         reset_runtime_counters()

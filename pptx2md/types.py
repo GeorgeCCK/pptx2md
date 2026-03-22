@@ -96,6 +96,15 @@ class ConversionConfig(BaseModel):
     max_total_image_bytes: int = 200 * 1024 * 1024
     """Maximum total extracted image bytes across one conversion"""
 
+    max_archive_members: int = 10000
+    """Maximum number of files allowed inside the PPTX zip archive"""
+
+    max_archive_uncompressed_bytes: int = 500 * 1024 * 1024
+    """Maximum total uncompressed size allowed for PPTX zip members"""
+
+    max_shapes_per_slide_for_multi_column: int = 200
+    """Maximum number of shapes allowed before multi-column inference is skipped"""
+
     page: Optional[int] = None
     """Only convert the specified page"""
 
@@ -152,6 +161,12 @@ class ConversionConfig(BaseModel):
             raise ValueError('max_image_bytes must be positive')
         if self.max_total_image_bytes <= 0:
             raise ValueError('max_total_image_bytes must be positive')
+        if self.max_archive_members <= 0:
+            raise ValueError('max_archive_members must be positive')
+        if self.max_archive_uncompressed_bytes <= 0:
+            raise ValueError('max_archive_uncompressed_bytes must be positive')
+        if self.max_shapes_per_slide_for_multi_column <= 0:
+            raise ValueError('max_shapes_per_slide_for_multi_column must be positive')
         return self
 
 

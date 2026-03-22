@@ -207,7 +207,15 @@ def assign_shapes(slide, params, ncols=2, slide_width_mm=1000):
     return (shapes_dict)
 
 
-def get_multi_column_slide_if_present(prs: Presentation, raw_slide, process_shapes) -> Optional[MultiColumnSlide]:
+def get_multi_column_slide_if_present(prs: Presentation,
+                                      raw_slide,
+                                      process_shapes,
+                                      max_shapes_per_slide: int = 200) -> Optional[MultiColumnSlide]:
+    if len(raw_slide.shapes) > max_shapes_per_slide:
+        logger.warning('Skipping multi-column inference because shape count exceeds configured limit: '
+                       f'{len(raw_slide.shapes)} > {max_shapes_per_slide}')
+        return None
+
     pdf_modelo = is_two_column_text(raw_slide)
 
     if not pdf_modelo:

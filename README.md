@@ -96,6 +96,9 @@ Use it with `pptx2md [filename] -t titles.txt`.
 * `--max-images [count]` maximum number of extracted images
 * `--max-image-bytes [size]` maximum size of one extracted image
 * `--max-total-image-bytes [size]` maximum total size of extracted images
+* `--max-archive-members [count]` maximum number of files allowed inside the PPTX archive
+* `--max-archive-uncompressed-bytes [size]` maximum total uncompressed size allowed inside the PPTX archive
+* `--max-shapes-per-slide-for-multi-column [count]` skip multi-column inference when a slide is too complex
 * `--wiki` / `--mdk` if you happen to be using tiddlywiki or madoko, this argument outputs the corresponding markup language
 * `--qmd` outputs to the qmd markup language used for [quarto](https://quarto.org/docs/presentations/revealjs/) powered presentations
 * `--page [number]` only convert the specified page
@@ -179,6 +182,9 @@ The `ConversionConfig` class accepts the same parameters as the command line arg
 - `max_images`: Maximum number of extracted images
 - `max_image_bytes`: Maximum size of one extracted image
 - `max_total_image_bytes`: Maximum total size of extracted images
+- `max_archive_members`: Maximum number of files inside the PPTX archive
+- `max_archive_uncompressed_bytes`: Maximum total uncompressed archive size
+- `max_shapes_per_slide_for_multi_column`: Shape-count guard for multi-column inference
 - `wiki`: Output in TiddlyWiki format
 - `mdk`: Output in Madoko format
 - `qmd`: Output in Quarto format
@@ -227,8 +233,10 @@ The `ConversionConfig` class accepts the same parameters as the command line arg
   * WMF images stay as WMF by default
   * Use `--enable-wmf` to opt into PNG conversion when you trust the input and runtime
   * Extraction stops when configured image count or size limits are exceeded
+  * PPTX archives are also checked against member-count and uncompressed-size limits
   * Image width can be constrained with `--image-width`
   * HTML img tags are used when width is specified
+* Multi-column inference is skipped on slides that exceed the configured shape-count guard
 * Tables:
   * Merged cells are supported
   * Complex formatting within cells is preserved

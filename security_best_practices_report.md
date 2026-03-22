@@ -11,7 +11,7 @@ This repository is a Python CLI/library that converts untrusted `.pptx` content 
 Current status after remediation work on 2026-03-22:
 
 - 2 previously High severity findings have been substantially mitigated in code and documentation.
-- 1 Medium severity finding related to denial-of-service from unbounded parsing and image extraction work has been partially mitigated with default limits.
+- 1 Medium severity finding related to denial-of-service from unbounded parsing and image extraction work has been substantially mitigated with default limits and archive/multi-column guards.
 - 1 Low severity finding related to arbitrary file writes when the library is embedded into larger automation or service contexts has been partially mitigated with optional output confinement.
 
 The project still does not define a hard trust boundary for input PPTX files. The current defaults are materially safer than before, but service-style or internet-facing use still needs resource limits and output-path confinement.
@@ -121,7 +121,7 @@ Recommendations:
 
 ### SEC-003: Unbounded parsing, extraction, and rendering work can be abused for denial of service
 
-Status: Partially mitigated on 2026-03-22.
+Status: Substantially mitigated on 2026-03-22.
 
 Impact: A malicious or simply huge PPTX can still drive excessive CPU, memory, and disk usage during parsing, image extraction, archive repair, and multi-column inference, although the default blast radius is now smaller.
 
@@ -158,19 +158,21 @@ Remediation:
 
 - The CLI and `ConversionConfig` now define defaults for maximum PPTX size, slide count, image count, single-image size, and total extracted image bytes.
 - Input size is validated before loading and after repair output is generated.
+- PPTX archives are now checked for member count and total uncompressed size before parsing and after repair output is produced.
 - Image extraction now stops once configured count or size budgets are exceeded.
 - Slide parsing now stops early if the presentation exceeds the configured slide limit.
+- Multi-column inference is now skipped when a slide exceeds a configurable shape-count guard.
 
 Residual risk:
 
-- `fix_null_rels()` still unpacks the full archive when repair is attempted, so compressed-member-count and decompression-ratio limits are still not enforced.
-- Multi-column inference remains computationally expensive when enabled and is not yet gated by a dedicated shape-count or time budget.
+- `fix_null_rels()` still unpacks the full archive when repair is attempted, so decompression-ratio heuristics and true streaming repair are still not implemented.
+- Multi-column inference remains computationally expensive when enabled, but it is now gated by a shape-count budget rather than running unconditionally.
 - There is still no worker isolation or timeout mechanism for service-style deployments.
 
 Recommendations:
 
 - Keep the new limits in place and tune them for the actual deployment context.
-- Add zip-member and decompression-ratio checks before archive repair if corrupt/untrusted PPTX repair is a real use case.
+- Consider adding decompression-ratio heuristics or streaming repair if corrupt/untrusted PPTX repair is a real use case.
 - Consider disabling `--try-multi-column` automatically in stricter safe-mode deployments.
 - Consider worker isolation or timeouts if this library is used in automation or services.
 
@@ -216,14 +218,15 @@ Recommendations:
 ## Additional Observations
 
 - Broad bare `except:` blocks in `pptx2md/parser.py:116`, `pptx2md/parser.py:249`, `pptx2md/parser.py:264`, and `pptx2md/utils.py:70` reduce visibility into malformed-input behavior. This is mostly an auditability and incident-response concern rather than a direct vulnerability.
-- `pptx2md/utils.py:84` through `pptx2md/utils.py:87` can crash on empty lines in the title file. This is a reliability issue and minor denial-of-service vector for service wrappers.
+- `pptx2md/utils.py:122` no longer crashes on empty lines in the title file; that minor reliability issue has been fixed.
+- `pptx2md/image.py:19` still exposes a deprecated WMF helper for compatibility, but it now emits a deprecation warning and is documented as unsafe for untrusted input.
 
 ## Recommended Remediation Order
 
 1. Add resource limits for PPTX size, extracted media, and expensive parsing paths.
 2. Decide whether `safe_output_root` should become mandatory in service-oriented integrations or a future strict mode.
 3. Decide whether `--disable-escaping` should remain available, or be replaced with a more explicit legacy/unsafe mode.
-4. Decide whether the unused direct Wand helper in `pptx2md/image.py` should be deprecated or removed.
+4. Decide whether the deprecated direct Wand helper in `pptx2md/image.py` should be removed in a future breaking release.
 
 ## Closing Note
 

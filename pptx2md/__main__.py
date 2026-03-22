@@ -75,6 +75,18 @@ def parse_args() -> ConversionConfig:
                             type=int,
                             default=200 * 1024 * 1024,
                             help='maximum total extracted image bytes across one conversion')
+    arg_parser.add_argument('--max-archive-members',
+                            type=int,
+                            default=10000,
+                            help='maximum number of files allowed inside the pptx zip archive')
+    arg_parser.add_argument('--max-archive-uncompressed-bytes',
+                            type=int,
+                            default=500 * 1024 * 1024,
+                            help='maximum total uncompressed bytes allowed inside the pptx zip archive')
+    arg_parser.add_argument('--max-shapes-per-slide-for-multi-column',
+                            type=int,
+                            default=200,
+                            help='maximum number of shapes before multi-column inference is skipped')
     arg_parser.add_argument("--page", type=int, default=None, help="only convert the specified page")
     arg_parser.add_argument(
         "--keep-similar-titles",
@@ -113,6 +125,9 @@ def parse_args() -> ConversionConfig:
         max_images=args.max_images,
         max_image_bytes=args.max_image_bytes,
         max_total_image_bytes=args.max_total_image_bytes,
+        max_archive_members=args.max_archive_members,
+        max_archive_uncompressed_bytes=args.max_archive_uncompressed_bytes,
+        max_shapes_per_slide_for_multi_column=args.max_shapes_per_slide_for_multi_column,
         page=args.page,
         keep_similar_titles=args.keep_similar_titles,
     )
