@@ -16,9 +16,9 @@ from __future__ import annotations
 
 from enum import Enum
 from pathlib import Path
-from typing import List, Optional, Union
+from typing import Any, List, Optional, Union
 
-from pydantic import BaseModel
+from pydantic import BaseModel, model_validator
 
 
 class ConversionConfig(BaseModel):
@@ -51,6 +51,12 @@ class ConversionConfig(BaseModel):
     disable_escaping: bool = False
     """Do not attempt to escape special characters"""
 
+    en_strike: bool = False
+    """Output strikethrough text using Markdown strikethrough syntax"""
+
+    rm_strike: bool = False
+    """Remove strikethrough text entirely from the output"""
+
     disable_notes: bool = False
     """Do not add presenter notes"""
 
@@ -81,6 +87,34 @@ class ConversionConfig(BaseModel):
     keep_similar_titles: bool = False
     """Keep similar titles (allow for repeated slide titles - One or more - Add (cont.) to the title)"""
 
+    @model_validator(mode='before')
+    @classmethod
+    def handle_legacy_strikethrough_options(cls, data: Any):
+        if not isinstance(data, dict):
+            return data
+
+        data = data.copy()
+
+        if 'ignore_strikethrough' in data:
+            legacy_ignore = bool(data.pop('ignore_strikethrough'))
+            if 'en_strike' in data and bool(data['en_strike']) != (not legacy_ignore):
+                raise ValueError('ignore_strikethrough conflicts with en_strike')
+            data.setdefault('en_strike', not legacy_ignore)
+
+        if 'rm_strikethrough' in data:
+            legacy_rm = bool(data.pop('rm_strikethrough'))
+            if 'rm_strike' in data and bool(data['rm_strike']) != legacy_rm:
+                raise ValueError('rm_strikethrough conflicts with rm_strike')
+            data.setdefault('rm_strike', legacy_rm)
+
+        return data
+
+    @model_validator(mode='after')
+    def validate_strikethrough_options(self):
+        if self.en_strike and self.rm_strike:
+            raise ValueError('en_strike and rm_strike are mutually exclusive')
+        return self
+
 
 class ElementType(str, Enum):
     Title = "Title"
@@ -93,6 +127,7 @@ class ElementType(str, Enum):
 class TextStyle(BaseModel):
     is_accent: bool = False
     is_strong: bool = False
+    is_strikethrough: bool = False
     color_rgb: Optional[tuple[int, int, int]] = None
     hyperlink: Optional[str] = None
 

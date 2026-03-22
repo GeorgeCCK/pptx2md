@@ -39,6 +39,11 @@ def parse_args() -> ConversionConfig:
     arg_parser.add_argument('--disable-escaping',
                             action="store_true",
                             help='do not attempt to escape special characters')
+    strike_group = arg_parser.add_mutually_exclusive_group()
+    strike_group.add_argument('--en-strike',
+                              action="store_true",
+                              help='output strikethrough text using Markdown strikethrough syntax')
+    strike_group.add_argument('--rm-strike', action="store_true", help='remove strikethrough text entirely')
     arg_parser.add_argument('--disable-notes', action="store_true", help='do not add presenter notes')
     arg_parser.add_argument('--enable-slides', action="store_true", help='deliniate slides `\n---\n`')
     arg_parser.add_argument('--try-multi-column', action="store_true", help='try to detect multi-column slides')
@@ -72,6 +77,8 @@ def parse_args() -> ConversionConfig:
         disable_wmf=args.disable_wmf,
         disable_color=args.disable_color,
         disable_escaping=args.disable_escaping,
+        en_strike=args.en_strike,
+        rm_strike=args.rm_strike,
         disable_notes=args.disable_notes,
         enable_slides=args.enable_slides,
         try_multi_column=args.try_multi_column,

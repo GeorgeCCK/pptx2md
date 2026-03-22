@@ -84,6 +84,8 @@ Use it with `pptx2md [filename] -t titles.txt`.
 * `--disable-notes` do not add presenter notes
 * `--disable-wmf` keep wmf formatted image untouched (avoid exceptions under linux)
 * `--disable-color` disable color tags in HTML
+* `--en-strike` output strikethrough text using Markdown strikethrough syntax
+* `--rm-strike` remove strikethrough text from output entirely
 * `--enable-slides` deliniate slides `\n---\n`, this can help if you want to convert pptx slides to markdown slides
 * `--try-multi-column` try to detect multi-column slides (very slow)
 * `--min-block-size [size]` the minimum number of characters for a text block to be outputted
@@ -93,6 +95,8 @@ Use it with `pptx2md [filename] -t titles.txt`.
 * `--keep-similar-titles` keep similar titles and add "(cont.)" to repeated slide titles
 
 Note: install [wand](https://docs.wand-py.org/en/0.6.12/) for better chance of successfully converting wmf images, if needed.
+
+`--en-strike` and `--rm-strike` are mutually exclusive. If neither option is specified, strikethrough text is output as normal text without Markdown strikethrough markup, matching the previous behavior.
 
 ## Screenshots
 
@@ -156,6 +160,8 @@ The `ConversionConfig` class accepts the same parameters as the command line arg
 - `disable_notes`: Skip presenter notes
 - `disable_wmf`: Skip WMF image conversion
 - `disable_color`: Skip color tags in HTML
+- `en_strike`: Output strikethrough text using Markdown strikethrough syntax
+- `rm_strike`: Remove strikethrough text from output entirely
 - `enable_slides`: Add slide delimiters
 - `try_multi_column`: Attempt to detect multi-column slides
 - `min_block_size`: Minimum text block size
@@ -190,6 +196,10 @@ The `ConversionConfig` class accepts the same parameters as the command line arg
 * Text formatting is preserved through markdown syntax:
   * Bold text from PPT is converted to `**bold**`
   * Italic text is converted to `_italic_`
+  * Use `--en-strike` to convert strikethrough text to `~~strikethrough~~`
+  * Use `--rm-strike` to remove strikethrough text entirely
+  * If neither `--en-strike` nor `--rm-strike` is specified, strikethrough text is output as normal text without Markdown strikethrough markup
+  * `--en-strike` and `--rm-strike` are mutually exclusive
   * Hyperlinks are preserved as `[text](url)`
 * Color handling:
   * Theme colors marked as "Accent 1-6" are preserved
