@@ -32,9 +32,13 @@ def parse_args() -> ConversionConfig:
     arg_parser.add_argument('-i', '--image-dir', type=Path, help='where to put images extracted')
     arg_parser.add_argument('--image-width', type=int, help='maximum image with in px')
     arg_parser.add_argument('--disable-image', action="store_true", help='disable image extraction')
-    arg_parser.add_argument('--disable-wmf',
-                            action="store_true",
-                            help='keep wmf formatted image untouched(avoid exceptions under linux)')
+    wmf_group = arg_parser.add_mutually_exclusive_group()
+    wmf_group.add_argument('--enable-wmf',
+                           action="store_true",
+                           help='enable WMF to PNG conversion (unsafe for untrusted presentations)')
+    wmf_group.add_argument('--disable-wmf',
+                           action="store_true",
+                           help='deprecated alias that keeps WMF files untouched')
     arg_parser.add_argument('--disable-color', action="store_true", help='do not add color HTML tags')
     arg_parser.add_argument('--disable-escaping',
                             action="store_true",
@@ -67,14 +71,14 @@ def parse_args() -> ConversionConfig:
         extension = '.tid' if args.wiki else '.qmd' if args.qmd else '.md'
         args.output = Path(f'out{extension}')
 
-    return ConversionConfig(
+    config_kwargs = dict(
         pptx_path=args.pptx_path,
         output_path=args.output,
         image_dir=args.image_dir or args.output.parent / 'img',
         title_path=args.title,
         image_width=args.image_width,
         disable_image=args.disable_image,
-        disable_wmf=args.disable_wmf,
+        enable_wmf=args.enable_wmf,
         disable_color=args.disable_color,
         disable_escaping=args.disable_escaping,
         en_strike=args.en_strike,
@@ -89,6 +93,10 @@ def parse_args() -> ConversionConfig:
         page=args.page,
         keep_similar_titles=args.keep_similar_titles,
     )
+    if args.disable_wmf:
+        config_kwargs['disable_wmf'] = True
+
+    return ConversionConfig(**config_kwargs)
 
 
 def main():

@@ -20,7 +20,7 @@ from functools import partial
 from operator import attrgetter
 from typing import List, Union
 
-from PIL import Image
+from PIL import Image as PILImage
 from pptx import Presentation
 from pptx.enum.dml import MSO_COLOR_TYPE, MSO_THEME_COLOR
 from pptx.enum.shapes import MSO_SHAPE_TYPE, PP_PLACEHOLDER
@@ -179,23 +179,31 @@ def process_picture(config: ConversionConfig, shape, slide_idx) -> Union[ImageEl
 
     # normal images
     if pic_ext != 'wmf':
-        return ImageElement(path=img_outputter_path, width=config.image_width)
+        return ImageElement(path=img_outputter_path, width=config.image_width, original_ext=pic_ext)
+
+    if not config.enable_wmf:
+        logger.info(f'WMF image {output_path} in slide {slide_idx} left unconverted unless --enable-wmf is set.')
+        return ImageElement(path=img_outputter_path, width=config.image_width, original_ext=pic_ext)
 
     # wmf images, try to convert, if failed, output as original
     try:
         try:
-            Image.open(output_path).save(os.path.splitext(output_path)[0] + '.png')
-            return ImageElement(path=os.path.splitext(img_outputter_path)[0] + '.png', width=config.image_width)
+            PILImage.open(output_path).save(os.path.splitext(output_path)[0] + '.png')
+            return ImageElement(path=os.path.splitext(img_outputter_path)[0] + '.png',
+                                width=config.image_width,
+                                original_ext=pic_ext)
         except Exception:  # Image failed, try another
-            from wand.image import Image
-            with Image(filename=output_path) as img:
+            from wand.image import Image as WandImage
+            with WandImage(filename=output_path) as img:
                 img.format = 'png'
                 img.save(filename=os.path.splitext(output_path)[0] + '.png')
             logger.info(f'Image {output_path} in slide {slide_idx} converted to png.')
-            return ImageElement(path=os.path.splitext(img_outputter_path)[0] + '.png', width=config.image_width)
+            return ImageElement(path=os.path.splitext(img_outputter_path)[0] + '.png',
+                                width=config.image_width,
+                                original_ext=pic_ext)
     except Exception:
-        logger.warning(f'Cannot convert wmf image {output_path} in slide {slide_idx} to png, skipped.')
-        return None
+        logger.warning(f'Cannot convert wmf image {output_path} in slide {slide_idx} to png, keeping original WMF.')
+        return ImageElement(path=img_outputter_path, width=config.image_width, original_ext=pic_ext)
 
 
 def process_table(config: ConversionConfig, shape, slide_idx) -> Union[TableElement, None]:

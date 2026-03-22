@@ -12,6 +12,7 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 
+import html
 import os
 import re
 import urllib.parse
@@ -24,6 +25,7 @@ from pptx2md.utils import rgb_to_hex
 
 
 class Formatter:
+    SAFE_HYPERLINK_SCHEMES = frozenset({'http', 'https', 'mailto'})
 
     def __init__(self, config: ConversionConfig):
         os.makedirs(config.output_path.parent, exist_ok=True)
@@ -50,14 +52,13 @@ class Formatter:
                     case ElementType.Title:
                         element.content = element.content.strip()
                         if element.content:
+                            safe_title = self.sanitize_text(element.content)
                             if last_title and last_title.level == element.level and fuzz.ratio(
                                     last_title.content, element.content, score_cutoff=92):
-                                # skip if the title is the same as the last one
-                                # Allow for repeated slide titles - One or more - Add (cont.) to the title
                                 if self.config.keep_similar_titles:
-                                    self.put_title(f'{element.content} (cont.)', element.level)
+                                    self.put_title(f'{safe_title} (cont.)', element.level)
                             else:
-                                self.put_title(element.content, element.level)
+                                self.put_title(safe_title, element.level)
                             last_title = element
                     case ElementType.ListItem:
                         if not (last_element and last_element.type == ElementType.ListItem):
@@ -74,7 +75,7 @@ class Formatter:
             if not self.config.disable_notes and slide.notes:
                 self.put_para('---')
                 for note in slide.notes:
-                    self.put_para(note)
+                    self.put_para(self.sanitize_text(note))
 
             if slide_idx < len(presentation_data.slides) - 1 and self.config.enable_slides:
                 self.put_para("\n---\n")
@@ -105,12 +106,13 @@ class Formatter:
             if self.config.rm_strike and run.style.is_strikethrough:
                 continue
 
-            if not self.config.disable_escaping:
-                text = self.get_escaped(text)
+            text = self.sanitize_text(text)
 
             needs_inline_padding = False
             if run.style.hyperlink:
-                text = self.get_hyperlink(text, run.style.hyperlink)
+                safe_url = self.get_safe_hyperlink(run.style.hyperlink)
+                if safe_url:
+                    text = self.get_hyperlink(text, safe_url)
             if run.style.is_accent:
                 text = self.get_accent(text)
                 needs_inline_padding = True
@@ -156,6 +158,28 @@ class Formatter:
     def get_escaped(self, text):
         pass
 
+    def sanitize_text(self, text):
+        if self.config.disable_escaping:
+            return text
+        return self.get_escaped(text)
+
+    def get_safe_hyperlink(self, url):
+        if not url:
+            return None
+
+        parsed = urllib.parse.urlsplit(url.strip())
+        scheme = parsed.scheme.lower()
+        if scheme not in self.SAFE_HYPERLINK_SCHEMES:
+            return None
+
+        safe_path = urllib.parse.quote(parsed.path, safe="/@!$&'()*+,;=:-._~")
+        safe_query = urllib.parse.quote(parsed.query, safe="=&?/:@!$'()*+,;%-._~")
+        safe_fragment = urllib.parse.quote(parsed.fragment, safe="=&?/:@!$'()*+,;%-._~")
+        return urllib.parse.urlunsplit((scheme, parsed.netloc, safe_path, safe_query, safe_fragment))
+
+    def escape_html_attr(self, value):
+        return html.escape(str(value), quote=True)
+
     def pad_inline_markup(self, text, prev_char, next_char):
         if self.needs_padding(prev_char):
             text = ' ' + text
@@ -188,10 +212,9 @@ class Formatter:
 
 
 class MarkdownFormatter(Formatter):
-    # write outputs to markdown
     def __init__(self, config: ConversionConfig):
         super().__init__(config)
-        self.esc_re1 = re.compile(r'([\\\*`!_\{\}\[\]\(\)#\+-\.])')
+        self.esc_re1 = re.compile(r'([\\\*`!_\{\}\[\]\(\)#\+\-\.])')
         self.esc_re2 = re.compile(r'(<[^>]+>)')
 
     def put_title(self, text, level):
@@ -207,7 +230,8 @@ class MarkdownFormatter(Formatter):
         if max_width is None:
             self.ofile.write(f'![]({urllib.parse.quote(path)})\n\n')
         else:
-            self.ofile.write(f'<img src="{path}" style="max-width:{max_width}px;" />\n\n')
+            safe_path = self.escape_html_attr(path)
+            self.ofile.write(f'<img src="{safe_path}" style="max-width:{int(max_width)}px;" />\n\n')
 
     def put_table(self, table):
         gen_table_row = lambda row: '| ' + ' | '.join([c.replace('\n', '<br />') for c in row]) + ' |'
@@ -225,7 +249,7 @@ class MarkdownFormatter(Formatter):
         return '<span style="color:%s">%s</span>' % (rgb_to_hex(rgb), text)
 
     def get_hyperlink(self, text, url):
-        return '[' + text + '](' + url + ')'
+        return '[' + text + '](<' + url + '>)'
 
     def get_strikethrough(self, text):
         return '~~' + text + '~~'
@@ -240,7 +264,6 @@ class MarkdownFormatter(Formatter):
 
 
 class WikiFormatter(Formatter):
-    # write outputs to wikitext
     def __init__(self, config: ConversionConfig):
         super().__init__(config)
         self.esc_re = re.compile(r'<([^>]+)>')
@@ -255,16 +278,17 @@ class WikiFormatter(Formatter):
         self.ofile.write(text + '\n\n')
 
     def put_image(self, path, max_width):
+        safe_path = self.escape_html_attr(path)
         if max_width is None:
-            self.ofile.write(f'<img src="{path}" />\n\n')
+            self.ofile.write(f'<img src="{safe_path}" />\n\n')
         else:
-            self.ofile.write(f'<img src="{path}" width={max_width}px />\n\n')
+            self.ofile.write(f'<img src="{safe_path}" width={int(max_width)}px />\n\n')
 
     def get_accent(self, text):
         return '__' + text + '__'
 
     def get_strong(self, text):
-        return '\'\'' + text + '\'\''
+        return "''" + text + "''"
 
     def get_colored(self, text, rgb):
         return '@@color:%s; %s @@' % (rgb_to_hex(rgb), text)
@@ -284,11 +308,10 @@ class WikiFormatter(Formatter):
 
 
 class MadokoFormatter(Formatter):
-    # write outputs to madoko markdown
     def __init__(self, config: ConversionConfig):
         super().__init__(config)
         self.ofile.write('[TOC]\n\n')
-        self.esc_re1 = re.compile(r'([\\\*`!_\{\}\[\]\(\)#\+-\.])')
+        self.esc_re1 = re.compile(r'([\\\*`!_\{\}\[\]\(\)#\+\-\.])')
         self.esc_re2 = re.compile(r'(<[^>]+>)')
 
     def put_title(self, text, level):
@@ -301,13 +324,14 @@ class MadokoFormatter(Formatter):
         self.ofile.write(text + '\n\n')
 
     def put_image(self, path, max_width):
+        safe_path = self.escape_html_attr(path)
         if max_width is None:
-            self.ofile.write(f'<img src="{path}" />\n\n')
+            self.ofile.write(f'<img src="{safe_path}" />\n\n')
         elif max_width < 500:
-            self.ofile.write(f'<img src="{path}" width={max_width}px />\n\n')
+            self.ofile.write(f'<img src="{safe_path}" width={int(max_width)}px />\n\n')
         else:
             self.ofile.write('~ Figure {caption: image caption}\n')
-            self.ofile.write('![](%s){width:%spx;}\n' % (path, max_width))
+            self.ofile.write('![](%s){width:%spx;}\n' % (urllib.parse.quote(path), int(max_width)))
             self.ofile.write('~\n\n')
 
     def get_accent(self, text):
@@ -320,7 +344,7 @@ class MadokoFormatter(Formatter):
         return '<span style="color:%s">%s</span>' % (rgb_to_hex(rgb), text)
 
     def get_hyperlink(self, text, url):
-        return '[' + text + '](' + url + ')'
+        return '[' + text + '](<' + url + '>)'
 
     def get_strikethrough(self, text):
         return '~~' + text + '~~'
@@ -335,10 +359,9 @@ class MadokoFormatter(Formatter):
 
 
 class QuartoFormatter(Formatter):
-    # write outputs to quarto markdown - reveal js
     def __init__(self, config: ConversionConfig):
         super().__init__(config)
-        self.esc_re1 = re.compile(r'([\\\*`!_\{\}\[\]\(\)#\+-\.])')
+        self.esc_re1 = re.compile(r'([\\\*`!_\{\}\[\]\(\)#\+\-\.])')
         self.esc_re2 = re.compile(r'(<[^>]+>)')
 
     def output(self, presentation_data: ParsedPresentation):
@@ -358,14 +381,13 @@ class QuartoFormatter(Formatter):
                     case ElementType.Title:
                         element.content = element.content.strip()
                         if element.content:
+                            safe_title = self.sanitize_text(element.content)
                             if last_title and last_title.level == element.level and fuzz.ratio(
                                     last_title.content, element.content, score_cutoff=92):
-                                # skip if the title is the same as the last one
-                                # Allow for repeated slide titles - One or more - Add (cont.) to the title
                                 if self.config.keep_similar_titles:
-                                    self.put_title(f'{element.content} (cont.)', element.level)
+                                    self.put_title(f'{safe_title} (cont.)', element.level)
                             else:
-                                self.put_title(element.content, element.level)
+                                self.put_title(safe_title, element.level)
                             last_title = element
                     case ElementType.ListItem:
                         if not (last_element and last_element.type == ElementType.ListItem):
@@ -399,10 +421,10 @@ class QuartoFormatter(Formatter):
                 self.put_para('::::')
 
             if not self.config.disable_notes and slide.notes:
-                self.put_para("::: {.notes}")
+                self.put_para('::: {.notes}')
                 for note in slide.notes:
-                    self.put_para(note)
-                self.put_para(":::")
+                    self.put_para(self.sanitize_text(note))
+                self.put_para(':::')
 
             if slide_idx < len(presentation_data.slides) - 1 and self.config.enable_slides:
                 self.put_para("\n---\n")
@@ -438,7 +460,8 @@ format:
         if max_width is None:
             self.ofile.write(f'![]({urllib.parse.quote(path)})\n\n')
         else:
-            self.ofile.write(f'<img src="{path}" style="max-width:{max_width}px;" />\n\n')
+            safe_path = self.escape_html_attr(path)
+            self.ofile.write(f'<img src="{safe_path}" style="max-width:{int(max_width)}px;" />\n\n')
 
     def put_table(self, table):
         gen_table_row = lambda row: '| ' + ' | '.join([c.replace('\n', '<br />') for c in row]) + ' |'
@@ -456,7 +479,7 @@ format:
         return '<span style="color:%s">%s</span>' % (rgb_to_hex(rgb), text)
 
     def get_hyperlink(self, text, url):
-        return '[' + text + '](' + url + ')'
+        return '[' + text + '](<' + url + '>)'
 
     def get_strikethrough(self, text):
         return '~~' + text + '~~'

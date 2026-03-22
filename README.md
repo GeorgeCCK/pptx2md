@@ -80,9 +80,10 @@ Use it with `pptx2md [filename] -t titles.txt`.
 * `-i [path]` directory of the extracted pictures
 * `--image-width [width]` the maximum width of the pictures, in px. **If set, images are put as html img tag.**
 * `--disable-image` disable the image extraction
-* `--disable-escaping` do not attempt to escape special characters
+* `--disable-escaping` do not attempt to escape special characters. **Unsafe for untrusted presentations.**
 * `--disable-notes` do not add presenter notes
-* `--disable-wmf` keep wmf formatted image untouched (avoid exceptions under linux)
+* `--enable-wmf` enable WMF to PNG conversion. **Unsafe for untrusted presentations.**
+* `--disable-wmf` deprecated alias that keeps WMF formatted images untouched
 * `--disable-color` disable color tags in HTML
 * `--en-strike` output strikethrough text using Markdown strikethrough syntax
 * `--rm-strike` remove strikethrough text from output entirely
@@ -94,7 +95,7 @@ Use it with `pptx2md [filename] -t titles.txt`.
 * `--page [number]` only convert the specified page
 * `--keep-similar-titles` keep similar titles and add "(cont.)" to repeated slide titles
 
-Note: install [wand](https://docs.wand-py.org/en/0.6.12/) for better chance of successfully converting wmf images, if needed.
+Note: install [wand](https://docs.wand-py.org/en/0.6.12/) only if you explicitly enable WMF conversion and trust the presentation source.
 
 `--en-strike` and `--rm-strike` are mutually exclusive. If neither option is specified, strikethrough text is output as normal text without Markdown strikethrough markup, matching the previous behavior.
 
@@ -156,9 +157,10 @@ The `ConversionConfig` class accepts the same parameters as the command line arg
 - `title_path`: Path to custom titles file
 - `image_width`: Maximum width for images in px
 - `disable_image`: Skip image extraction
-- `disable_escaping`: Skip escaping special characters
+- `disable_escaping`: Skip escaping special characters. Unsafe for untrusted input.
 - `disable_notes`: Skip presenter notes
-- `disable_wmf`: Skip WMF image conversion
+- `enable_wmf`: Enable WMF image conversion. Unsafe for untrusted input.
+- `disable_wmf`: Deprecated compatibility alias for leaving WMF untouched
 - `disable_color`: Skip color tags in HTML
 - `en_strike`: Output strikethrough text using Markdown strikethrough syntax
 - `rm_strike`: Remove strikethrough text from output entirely
@@ -210,11 +212,12 @@ The `ConversionConfig` class accepts the same parameters as the command line arg
 ### Special Elements
 * Images:
   * Extracted to specified image directory
-  * WMF images are converted to PNG when possible
+  * WMF images stay as WMF by default
+  * Use `--enable-wmf` to opt into PNG conversion when you trust the input and runtime
   * Image width can be constrained with `--image-width`
   * HTML img tags are used when width is specified
 * Tables:
   * Merged cells are supported
   * Complex formatting within cells is preserved
-* Special characters are escaped by default (can be disabled with `--disable-escaping`)
+* Special characters are escaped by default (can be disabled with `--disable-escaping`, which is unsafe for untrusted input)
 * Presenter notes are included unless disabled with `--disable-notes`

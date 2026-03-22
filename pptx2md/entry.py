@@ -26,6 +26,11 @@ def convert(config: ConversionConfig):
     if config.title_path:
         config.custom_titles = prepare_titles(config.title_path)
 
+    if config.disable_escaping:
+        logger.warning('disable_escaping is unsafe for untrusted presentations and may emit raw HTML/Markdown.')
+    if config.enable_wmf:
+        logger.warning('enable_wmf increases exposure to image parser vulnerabilities for untrusted presentations.')
+
     prs = load_pptx(config.pptx_path)
 
     logger.info("conversion started")

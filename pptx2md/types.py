@@ -45,6 +45,9 @@ class ConversionConfig(BaseModel):
     disable_wmf: bool = False
     """Keep wmf formatted image untouched (avoid exceptions under linux)"""
 
+    enable_wmf: bool = False
+    """Allow WMF image conversion through Pillow/Wand (unsafe for untrusted files)"""
+
     disable_color: bool = False
     """Do not add color HTML tags"""
 
@@ -106,6 +109,12 @@ class ConversionConfig(BaseModel):
             if 'rm_strike' in data and bool(data['rm_strike']) != legacy_rm:
                 raise ValueError('rm_strikethrough conflicts with rm_strike')
             data.setdefault('rm_strike', legacy_rm)
+
+        if 'disable_wmf' in data:
+            legacy_disable_wmf = bool(data.get('disable_wmf'))
+            if 'enable_wmf' in data and bool(data['enable_wmf']) != (not legacy_disable_wmf):
+                raise ValueError('disable_wmf conflicts with enable_wmf')
+            data['enable_wmf'] = not legacy_disable_wmf
 
         return data
 
