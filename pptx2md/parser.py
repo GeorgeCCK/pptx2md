@@ -45,6 +45,14 @@ from pptx2md.types import (
 logger = logging.getLogger(__name__)
 
 picture_count = 0
+total_image_bytes = 0
+
+
+def reset_runtime_counters():
+    global picture_count
+    global total_image_bytes
+    picture_count = 0
+    total_image_bytes = 0
 
 
 def is_title(shape):
@@ -163,10 +171,19 @@ def process_picture(config: ConversionConfig, shape, slide_idx) -> Union[ImageEl
         return None
 
     global picture_count
+    global total_image_bytes
 
     file_prefix = ''.join(os.path.basename(config.pptx_path).split('.')[:-1])
     pic_name = file_prefix + f'_{picture_count}'
     pic_ext = shape.image.ext
+    image_blob = shape.image.blob
+    image_size = len(image_blob)
+    if picture_count >= config.max_images:
+        raise ValueError(f'image count exceeds configured limit ({config.max_images})')
+    if image_size > config.max_image_bytes:
+        raise ValueError(f'image size exceeds configured limit ({image_size} > {config.max_image_bytes} bytes)')
+    if total_image_bytes + image_size > config.max_total_image_bytes:
+        raise ValueError('total extracted image bytes exceed configured limit')
     if not os.path.exists(config.image_dir):
         os.makedirs(config.image_dir)
 
@@ -174,8 +191,9 @@ def process_picture(config: ConversionConfig, shape, slide_idx) -> Union[ImageEl
     common_path = os.path.commonpath([config.output_path, config.image_dir])
     img_outputter_path = os.path.relpath(output_path, common_path)
     with open(output_path, 'wb') as f:
-        f.write(shape.image.blob)
+        f.write(image_blob)
         picture_count += 1
+        total_image_bytes += image_size
 
     # normal images
     if pic_ext != 'wmf':
@@ -262,6 +280,8 @@ def process_shapes(config: ConversionConfig, current_shapes, slide_id: int) -> L
 
 def parse(config: ConversionConfig, prs: Presentation) -> ParsedPresentation:
     result = ParsedPresentation(slides=[])
+    if len(prs.slides) > config.max_slides:
+        raise ValueError(f'slide count exceeds configured limit ({len(prs.slides)} > {config.max_slides})')
 
     for idx, slide in enumerate(tqdm(prs.slides, desc='Converting slides')):
         if config.page is not None and idx + 1 != config.page:

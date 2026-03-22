@@ -33,6 +33,9 @@ class ConversionConfig(BaseModel):
     image_dir: Optional[Path]
     """Where to put images extracted"""
 
+    safe_output_root: Optional[Path] = None
+    """Optional root directory that output files must stay under"""
+
     title_path: Optional[Path] = None
     """Path to the custom title list file"""
 
@@ -78,6 +81,21 @@ class ConversionConfig(BaseModel):
     min_block_size: int = 15
     """The minimum character number of a text block to be converted"""
 
+    max_input_size_bytes: int = 100 * 1024 * 1024
+    """Maximum allowed PPTX size in bytes"""
+
+    max_slides: int = 1000
+    """Maximum number of slides to parse"""
+
+    max_images: int = 1000
+    """Maximum number of images to extract"""
+
+    max_image_bytes: int = 50 * 1024 * 1024
+    """Maximum size of one extracted image blob in bytes"""
+
+    max_total_image_bytes: int = 200 * 1024 * 1024
+    """Maximum total extracted image bytes across one conversion"""
+
     page: Optional[int] = None
     """Only convert the specified page"""
 
@@ -122,6 +140,18 @@ class ConversionConfig(BaseModel):
     def validate_strikethrough_options(self):
         if self.en_strike and self.rm_strike:
             raise ValueError('en_strike and rm_strike are mutually exclusive')
+        if self.safe_output_root is not None and self.image_dir is None:
+            raise ValueError('image_dir is required when safe_output_root is set')
+        if self.max_input_size_bytes <= 0:
+            raise ValueError('max_input_size_bytes must be positive')
+        if self.max_slides <= 0:
+            raise ValueError('max_slides must be positive')
+        if self.max_images <= 0:
+            raise ValueError('max_images must be positive')
+        if self.max_image_bytes <= 0:
+            raise ValueError('max_image_bytes must be positive')
+        if self.max_total_image_bytes <= 0:
+            raise ValueError('max_total_image_bytes must be positive')
         return self
 
 

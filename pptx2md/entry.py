@@ -13,11 +13,12 @@
 # limitations under the License.
 
 import logging
+from pathlib import Path
 
 import pptx2md.outputter as outputter
-from pptx2md.parser import parse
+from pptx2md.parser import parse, reset_runtime_counters
 from pptx2md.types import ConversionConfig
-from pptx2md.utils import load_pptx, prepare_titles
+from pptx2md.utils import ensure_within_root, load_pptx, prepare_titles
 
 logger = logging.getLogger(__name__)
 
@@ -31,10 +32,22 @@ def convert(config: ConversionConfig):
     if config.enable_wmf:
         logger.warning('enable_wmf increases exposure to image parser vulnerabilities for untrusted presentations.')
 
-    prs = load_pptx(config.pptx_path)
+    repair_output_dir = None
+    if config.safe_output_root is not None:
+        safe_root = Path(config.safe_output_root)
+        safe_root.mkdir(parents=True, exist_ok=True)
+        config.output_path = ensure_within_root(config.output_path, safe_root, 'output_path')
+        if config.image_dir is not None:
+            config.image_dir = ensure_within_root(config.image_dir, safe_root, 'image_dir')
+        repair_output_dir = ensure_within_root(safe_root / 'repaired', safe_root, 'repair_output_dir')
+
+    prs = load_pptx(config.pptx_path,
+                    max_input_size_bytes=config.max_input_size_bytes,
+                    repair_output_dir=repair_output_dir)
 
     logger.info("conversion started")
 
+    reset_runtime_counters()
     ast = parse(config, prs)
 
     if str(config.output_path).endswith('.json'):

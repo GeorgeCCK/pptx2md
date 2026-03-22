@@ -11,8 +11,8 @@ This repository is a Python CLI/library that converts untrusted `.pptx` content 
 Current status after remediation work on 2026-03-22:
 
 - 2 previously High severity findings have been substantially mitigated in code and documentation.
-- 1 Medium severity finding related to denial-of-service from unbounded parsing and image extraction work.
-- 1 Low severity finding related to arbitrary file writes when the library is embedded into larger automation or service contexts.
+- 1 Medium severity finding related to denial-of-service from unbounded parsing and image extraction work has been partially mitigated with default limits.
+- 1 Low severity finding related to arbitrary file writes when the library is embedded into larger automation or service contexts has been partially mitigated with optional output confinement.
 
 The project still does not define a hard trust boundary for input PPTX files. The current defaults are materially safer than before, but service-style or internet-facing use still needs resource limits and output-path confinement.
 
@@ -121,66 +121,97 @@ Recommendations:
 
 ### SEC-003: Unbounded parsing, extraction, and rendering work can be abused for denial of service
 
-Impact: A malicious or simply huge PPTX can drive excessive CPU, memory, and disk usage during parsing, image extraction, archive repair, and multi-column inference.
+Status: Partially mitigated on 2026-03-22.
+
+Impact: A malicious or simply huge PPTX can still drive excessive CPU, memory, and disk usage during parsing, image extraction, archive repair, and multi-column inference, although the default blast radius is now smaller.
 
 Affected code:
 
+- `pptx2md/__main__.py:61`
+- `pptx2md/__main__.py:64`
+- `pptx2md/__main__.py:65`
+- `pptx2md/__main__.py:66`
+- `pptx2md/__main__.py:67`
+- `pptx2md/types.py:81`
+- `pptx2md/types.py:84`
+- `pptx2md/types.py:87`
+- `pptx2md/types.py:90`
+- `pptx2md/types.py:93`
 - `pptx2md/utils.py:29`
-- `pptx2md/utils.py:30`
-- `pptx2md/utils.py:62`
+- `pptx2md/utils.py:34`
+- `pptx2md/utils.py:81`
+- `pptx2md/utils.py:91`
 - `pptx2md/parser.py:170`
 - `pptx2md/parser.py:176`
-- `pptx2md/parser.py:187`
+- `pptx2md/parser.py:180`
+- `pptx2md/parser.py:183`
+- `pptx2md/parser.py:185`
+- `pptx2md/parser.py:282`
 - `pptx2md/multi_column.py:73`
 - `pptx2md/multi_column.py:78`
 - `pptx2md/multi_column.py:83`
 - `pptx2md/multi_column.py:216`
 - `pptx2md/multi_column.py:221`
+- `tests/test_security_limits.py:1`
 
-Details:
+Remediation:
 
-- `Presentation(file_path)` parses a user-controlled zip/XML document with no size or member-count limits.
-- `fix_null_rels()` unpacks the full archive to disk, which increases exposure to decompression bombs and storage exhaustion.
-- Embedded image blobs are written directly to disk with no size cap.
-- WMF conversion can amplify CPU and memory usage.
-- Multi-column detection runs numerical fitting over slide geometry and is documented as "very slow"; there is no input-based cutoff.
+- The CLI and `ConversionConfig` now define defaults for maximum PPTX size, slide count, image count, single-image size, and total extracted image bytes.
+- Input size is validated before loading and after repair output is generated.
+- Image extraction now stops once configured count or size budgets are exceeded.
+- Slide parsing now stops early if the presentation exceeds the configured slide limit.
+
+Residual risk:
+
+- `fix_null_rels()` still unpacks the full archive when repair is attempted, so compressed-member-count and decompression-ratio limits are still not enforced.
+- Multi-column inference remains computationally expensive when enabled and is not yet gated by a dedicated shape-count or time budget.
+- There is still no worker isolation or timeout mechanism for service-style deployments.
 
 Recommendations:
 
-- Define and enforce maximum input file size, maximum extracted media size, maximum slide count, and maximum image count.
-- Refuse to repair or unpack archives above a configured threshold.
-- Add a safe mode that disables `--try-multi-column` and WMF conversion for untrusted input.
-- Consider timeouts or worker isolation if this library is used in automation or services.
+- Keep the new limits in place and tune them for the actual deployment context.
+- Add zip-member and decompression-ratio checks before archive repair if corrupt/untrusted PPTX repair is a real use case.
+- Consider disabling `--try-multi-column` automatically in stricter safe-mode deployments.
+- Consider worker isolation or timeouts if this library is used in automation or services.
 
 ## Low Severity
 
 ### SEC-004: Caller-controlled output paths enable arbitrary file writes in embedded/service use cases
 
-Impact: If this library is wrapped by a higher-privilege service and paths are derived from untrusted user input, an attacker could overwrite arbitrary writable files on the host.
+Status: Partially mitigated on 2026-03-22.
+
+Impact: If this library is wrapped by a higher-privilege service and paths are derived from untrusted user input, an attacker could overwrite arbitrary writable files on the host unless the embedding application opts into output confinement.
 
 Affected code:
 
 - `pptx2md/__main__.py:31`
 - `pptx2md/__main__.py:32`
+- `pptx2md/__main__.py:33`
 - `pptx2md/entry.py:36`
 - `pptx2md/outputter.py:29`
 - `pptx2md/outputter.py:30`
 - `pptx2md/parser.py:170`
 - `pptx2md/parser.py:173`
 - `pptx2md/utils.py:51`
+- `pptx2md/utils.py:28`
+- `tests/test_security_limits.py:35`
 
-Details:
+Remediation:
 
-- The tool intentionally allows arbitrary `output_path` and `image_dir` values.
-- This is normal for a local CLI, but unsafe if these values are taken from remote requests without validation.
-- The repair flow for corrupt PPTX files writes a sibling `*_purged.pptx` file next to the original source path.
+- `ConversionConfig` and the CLI now support `safe_output_root`.
+- When `safe_output_root` is set, `output_path`, `image_dir`, and repaired PPTX artifacts are resolved and required to stay underneath that root.
+- This provides a library-level guardrail for service wrappers that accept caller-controlled output paths.
+
+Residual risk:
+
+- Output confinement is optional for compatibility, so local CLI behavior is still permissive by default.
+- Other caller-controlled file inputs such as `title_path` are not confined, which is usually fine for local CLI usage but may still matter in custom service wrappers.
 
 Recommendations:
 
-- If this package is embedded into a service, constrain outputs to a dedicated working directory.
-- Resolve and validate all paths before write operations.
-- Reject parent-directory traversal and absolute paths when the caller is untrusted.
-- Consider adding an optional safe output root in `ConversionConfig`.
+- If this package is embedded into a service, require `safe_output_root` rather than leaving it optional.
+- Resolve and validate any additional caller-supplied paths in the embedding layer.
+- Consider a future strict mode that requires safe output confinement automatically for untrusted callers.
 
 ## Additional Observations
 
@@ -190,7 +221,7 @@ Recommendations:
 ## Recommended Remediation Order
 
 1. Add resource limits for PPTX size, extracted media, and expensive parsing paths.
-2. Add optional path confinement for service/embedded use cases.
+2. Decide whether `safe_output_root` should become mandatory in service-oriented integrations or a future strict mode.
 3. Decide whether `--disable-escaping` should remain available, or be replaced with a more explicit legacy/unsafe mode.
 4. Decide whether the unused direct Wand helper in `pptx2md/image.py` should be deprecated or removed.
 

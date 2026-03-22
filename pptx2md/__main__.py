@@ -30,6 +30,9 @@ def parse_args() -> ConversionConfig:
     arg_parser.add_argument('-t', '--title', type=Path, help='path to the custom title list file')
     arg_parser.add_argument('-o', '--output', type=Path, help='path of the output file')
     arg_parser.add_argument('-i', '--image-dir', type=Path, help='where to put images extracted')
+    arg_parser.add_argument('--safe-output-root',
+                            type=Path,
+                            help='optional root directory that all generated files must stay under')
     arg_parser.add_argument('--image-width', type=int, help='maximum image with in px')
     arg_parser.add_argument('--disable-image', action="store_true", help='disable image extraction')
     wmf_group = arg_parser.add_mutually_exclusive_group()
@@ -58,6 +61,20 @@ def parse_args() -> ConversionConfig:
                             type=int,
                             default=15,
                             help='the minimum character number of a text block to be converted')
+    arg_parser.add_argument('--max-input-size-bytes',
+                            type=int,
+                            default=100 * 1024 * 1024,
+                            help='maximum allowed pptx size in bytes')
+    arg_parser.add_argument('--max-slides', type=int, default=1000, help='maximum number of slides to convert')
+    arg_parser.add_argument('--max-images', type=int, default=1000, help='maximum number of images to extract')
+    arg_parser.add_argument('--max-image-bytes',
+                            type=int,
+                            default=50 * 1024 * 1024,
+                            help='maximum size of one extracted image in bytes')
+    arg_parser.add_argument('--max-total-image-bytes',
+                            type=int,
+                            default=200 * 1024 * 1024,
+                            help='maximum total extracted image bytes across one conversion')
     arg_parser.add_argument("--page", type=int, default=None, help="only convert the specified page")
     arg_parser.add_argument(
         "--keep-similar-titles",
@@ -75,6 +92,7 @@ def parse_args() -> ConversionConfig:
         pptx_path=args.pptx_path,
         output_path=args.output,
         image_dir=args.image_dir or args.output.parent / 'img',
+        safe_output_root=args.safe_output_root,
         title_path=args.title,
         image_width=args.image_width,
         disable_image=args.disable_image,
@@ -90,6 +108,11 @@ def parse_args() -> ConversionConfig:
         is_mdk=args.mdk,
         is_qmd=args.qmd,
         min_block_size=args.min_block_size,
+        max_input_size_bytes=args.max_input_size_bytes,
+        max_slides=args.max_slides,
+        max_images=args.max_images,
+        max_image_bytes=args.max_image_bytes,
+        max_total_image_bytes=args.max_total_image_bytes,
         page=args.page,
         keep_similar_titles=args.keep_similar_titles,
     )

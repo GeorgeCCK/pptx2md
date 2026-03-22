@@ -78,6 +78,7 @@ Use it with `pptx2md [filename] -t titles.txt`.
 * `-t [filename]` provide the title file
 * `-o [filename]` path of the output file
 * `-i [path]` directory of the extracted pictures
+* `--safe-output-root [path]` constrain generated files to a dedicated directory
 * `--image-width [width]` the maximum width of the pictures, in px. **If set, images are put as html img tag.**
 * `--disable-image` disable the image extraction
 * `--disable-escaping` do not attempt to escape special characters. **Unsafe for untrusted presentations.**
@@ -90,6 +91,11 @@ Use it with `pptx2md [filename] -t titles.txt`.
 * `--enable-slides` deliniate slides `\n---\n`, this can help if you want to convert pptx slides to markdown slides
 * `--try-multi-column` try to detect multi-column slides (very slow)
 * `--min-block-size [size]` the minimum number of characters for a text block to be outputted
+* `--max-input-size-bytes [size]` maximum allowed input PPTX size
+* `--max-slides [count]` maximum number of slides to convert
+* `--max-images [count]` maximum number of extracted images
+* `--max-image-bytes [size]` maximum size of one extracted image
+* `--max-total-image-bytes [size]` maximum total size of extracted images
 * `--wiki` / `--mdk` if you happen to be using tiddlywiki or madoko, this argument outputs the corresponding markup language
 * `--qmd` outputs to the qmd markup language used for [quarto](https://quarto.org/docs/presentations/revealjs/) powered presentations
 * `--page [number]` only convert the specified page
@@ -154,6 +160,7 @@ The `ConversionConfig` class accepts the same parameters as the command line arg
 - `pptx_path`: Path to the input PPTX file (required)
 - `output_path`: Path for the output markdown file (required)
 - `image_dir`: Directory for extracted images (required)
+- `safe_output_root`: Optional root directory that generated files must stay under
 - `title_path`: Path to custom titles file
 - `image_width`: Maximum width for images in px
 - `disable_image`: Skip image extraction
@@ -167,6 +174,11 @@ The `ConversionConfig` class accepts the same parameters as the command line arg
 - `enable_slides`: Add slide delimiters
 - `try_multi_column`: Attempt to detect multi-column slides
 - `min_block_size`: Minimum text block size
+- `max_input_size_bytes`: Maximum allowed PPTX size
+- `max_slides`: Maximum number of slides to convert
+- `max_images`: Maximum number of extracted images
+- `max_image_bytes`: Maximum size of one extracted image
+- `max_total_image_bytes`: Maximum total size of extracted images
 - `wiki`: Output in TiddlyWiki format
 - `mdk`: Output in Madoko format
 - `qmd`: Output in Quarto format
@@ -214,6 +226,7 @@ The `ConversionConfig` class accepts the same parameters as the command line arg
   * Extracted to specified image directory
   * WMF images stay as WMF by default
   * Use `--enable-wmf` to opt into PNG conversion when you trust the input and runtime
+  * Extraction stops when configured image count or size limits are exceeded
   * Image width can be constrained with `--image-width`
   * HTML img tags are used when width is specified
 * Tables:
@@ -221,3 +234,4 @@ The `ConversionConfig` class accepts the same parameters as the command line arg
   * Complex formatting within cells is preserved
 * Special characters are escaped by default (can be disabled with `--disable-escaping`, which is unsafe for untrusted input)
 * Presenter notes are included unless disabled with `--disable-notes`
+* Optional output confinement can keep generated files under a dedicated working directory

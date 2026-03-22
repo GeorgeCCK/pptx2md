@@ -25,7 +25,23 @@ from pptx import Presentation
 logger = logging.getLogger(__name__)
 
 
-def fix_null_rels(file_path):
+def ensure_within_root(path: Path, root: Path, label: str) -> Path:
+    resolved_root = Path(root).resolve()
+    resolved_path = Path(path).resolve()
+    try:
+        resolved_path.relative_to(resolved_root)
+    except ValueError as err:
+        raise ValueError(f'{label} must stay within safe_output_root: {resolved_root}') from err
+    return resolved_path
+
+
+def validate_file_size(file_path: Path, max_size_bytes: int, label: str):
+    size = file_path.stat().st_size
+    if size > max_size_bytes:
+        raise ValueError(f'{label} exceeds configured size limit ({size} > {max_size_bytes} bytes)')
+
+
+def fix_null_rels(file_path, output_dir: Path | None = None):
     temp_dir_name = tempfile.mkdtemp()
     shutil.unpack_archive(file_path, temp_dir_name, 'zip')
     rels = [
@@ -48,24 +64,31 @@ def fix_null_rels(file_path):
     tfn = uuid.uuid4().hex
     shutil.make_archive(tfn, 'zip', temp_dir_name)
     shutil.rmtree(temp_dir_name)
-    tgt = f'{file_path[:-5]}_purged.pptx'
+    if output_dir is None:
+        tgt = f'{file_path[:-5]}_purged.pptx'
+    else:
+        output_dir = Path(output_dir)
+        output_dir.mkdir(parents=True, exist_ok=True)
+        tgt = str(output_dir / f'{Path(file_path).stem}_purged.pptx')
     shutil.move(f'{tfn}.zip', tgt)
     return tgt
 
 
-def load_pptx(file_path: str) -> Presentation:
+def load_pptx(file_path: str, max_input_size_bytes: int, repair_output_dir: Path | None = None) -> Presentation:
     if not os.path.exists(file_path):
         logger.error(f'source file {file_path} not exist!')
         logger.error(f'absolute path: {os.path.abspath(file_path)}')
         raise FileNotFoundError(file_path)
+    validate_file_size(Path(file_path), max_input_size_bytes, 'pptx_path')
     try:
         prs = Presentation(file_path)
     except KeyError as err:
         if len(err.args) > 0 and re.match(r'There is no item named .*NULL.* in the archive', str(err.args[0])):
             logger.info('corrupted links found, trying to purge...')
             try:
-                res_path = fix_null_rels(file_path)
+                res_path = fix_null_rels(file_path, output_dir=repair_output_dir)
                 logger.info(f'purged file saved to {res_path}.')
+                validate_file_size(Path(res_path), max_input_size_bytes, 'purged pptx')
                 prs = Presentation(res_path)
             except:
                 logger.error(
