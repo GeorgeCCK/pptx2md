@@ -102,7 +102,7 @@ class Formatter:
             text = run.text
             if text == '':
                 continue
-            if self.config.rm_strikethrough and run.style.is_strikethrough:
+            if self.config.rm_strike and run.style.is_strikethrough:
                 continue
 
             if not self.config.disable_escaping:
@@ -117,7 +117,7 @@ class Formatter:
             elif run.style.is_strong:
                 text = self.get_strong(text)
                 needs_inline_padding = True
-            if run.style.is_strikethrough and not self.config.ignore_strikethrough:
+            if run.style.is_strikethrough and self.config.en_strike:
                 text = self.get_strikethrough(text)
                 needs_inline_padding = True
             if run.style.color_rgb and not self.config.disable_color:
